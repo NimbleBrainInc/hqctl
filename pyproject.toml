@@ -1,6 +1,6 @@
 [project]
-name = "hq-cli"
-version = "0.1.0"
+name = "hqctl"
+version = "0.2.0"
 description = "The workspace CLI behind ./hq: install a team's repos, skills, and tools, and move every change through a reviewed pull request"
 readme = "README.md"
 license = "Apache-2.0"
@@ -11,10 +11,10 @@ requires-python = ">=3.13"
 dependencies = ["pyyaml==6.0.4", "truststore==0.10.5"]
 
 [project.scripts]
-hq = "hq_cli.cli:main_exit"
+hq = "hqctl.cli:main_exit"
 
 [project.urls]
-Repository = "https://github.com/NimbleBrainInc/hq-cli"
+Repository = "https://github.com/NimbleBrainInc/hqctl"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.13", "ty>=0.0.1a20"]

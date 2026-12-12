@@ -1,4 +1,4 @@
-# hq-cli
+# hqctl
 
 The command behind `./hq`: it assembles an organization's repos into one workspace and
 moves every change through a reviewed pull request, for people and coding agents alike.
@@ -33,7 +33,7 @@ The workspace's `tools.lock` pins this CLI the way it pins every other download,
 version, sha256, and URL:
 
 ```
-hq-cli  0.1.0  any  any  <sha256 of the wheel>  https://github.com/NimbleBrainInc/hq-cli/releases/download/v0.1.0/hq_cli-0.1.0-py3-none-any.whl
+hqctl  0.2.0  any  any  <sha256 of the wheel>  https://github.com/NimbleBrainInc/hqctl/releases/download/v0.2.0/hqctl-0.2.0-py3-none-any.whl
 ```
 
 The entry point downloads that wheel once into `~/.local/share/hq/engines/<sha256>/`,
@@ -44,7 +44,7 @@ line, so every workspace chooses when it moves.
 To run an unreleased checkout instead, set `HQ_ENGINE` to its path:
 
 ```sh
-HQ_ENGINE=~/src/hq-cli ./hq status
+HQ_ENGINE=~/src/hqctl ./hq status
 ```
 
 The entry point says so on stderr every time, so an override is never silent.

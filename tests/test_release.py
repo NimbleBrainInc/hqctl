@@ -3,14 +3,14 @@
 import subprocess
 import sys
 
-from hq_cli import __version__
+from hqctl import __version__
 
 
 def test_version_flag_needs_no_root():
     out = subprocess.run(
-        [sys.executable, "-m", "hq_cli", "--version"], capture_output=True, text=True
+        [sys.executable, "-m", "hqctl", "--version"], capture_output=True, text=True
     )
-    assert out.returncode == 0 and out.stdout.strip() == f"hq-cli {__version__}"
+    assert out.returncode == 0 and out.stdout.strip() == f"hqctl {__version__}"
 
 
 def _preflight(m, monkeypatch, tmp_path, rc_text):
@@ -40,9 +40,9 @@ def test_a_shell_rc_without_a_marker_gets_one_path_line(m, monkeypatch, tmp_path
 
 def test_the_engine_pin_in_tools_lock_is_not_a_tool(m, tmp_path):
     (tmp_path / "tools.lock").write_text(
-        "hq-cli  0.1.0  any  any  "
+        "hqctl  0.2.0  any  any  "
         + "0" * 64
-        + "  https://example.invalid/hq_cli-0.1.0-py3-none-any.whl\n"
+        + "  https://example.invalid/hqctl-0.2.0-py3-none-any.whl\n"
     )
     run = m.Run(root=tmp_path, dry_run=True, manifest={})
     m.tools(run, [])

@@ -31,7 +31,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          version=$(uv run python -c "import hq_cli; print(hq_cli.__version__)")
+          version=$(uv run python -c "import hqctl; print(hqctl.__version__)")
           test "$TAG" = "v$version" || { echo "tag $TAG does not match version $version" >&2; exit 1; }
 
       - run: uv build --wheel --out-dir dist

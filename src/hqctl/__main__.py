@@ -1,5 +1,5 @@
 import sys
 
-from hq_cli.cli import main
+from hqctl.cli import main
 
 sys.exit(main())

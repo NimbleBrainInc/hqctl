@@ -1,6 +1,6 @@
 import pytest
 
-from hq_cli import cli
+from hqctl import cli
 
 
 @pytest.fixture

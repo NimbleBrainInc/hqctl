@@ -30,7 +30,7 @@ from pathlib import Path
 import truststore
 import yaml
 
-from hq_cli import __version__
+from hqctl import __version__
 
 # Trust the certificates the operating system trusts, so downloads work behind a proxy or
 # antivirus that inspects HTTPS.
@@ -2367,7 +2367,7 @@ def main() -> int:
     p.add_argument(
         "--root", type=Path, required=True, help="the hq checkout (set by ./hq)"
     )
-    p.add_argument("--version", action="version", version=f"hq-cli {__version__}")
+    p.add_argument("--version", action="version", version=f"hqctl {__version__}")
     sub = p.add_subparsers(dest="command")
 
     def common(sp: argparse.ArgumentParser, dry: bool = True) -> None:

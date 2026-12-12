@@ -1,9 +1,9 @@
-# hq-cli
+# hqctl
 
 The CLI behind each workspace's `./hq`. The README says what it does and how a workspace
 pins it; this file is how to change it.
 
-- **One module, one contract.** `src/hq_cli/cli.py` is the whole CLI. Its public contract is
+- **One module, one contract.** `src/hqctl/cli.py` is the whole CLI. Its public contract is
   the `workspace.yaml` schema and the commands with their output, which hooks parse
   (`guard` answers in Claude Code's `PreToolUse` format, `update --quick --hook` in its
   `SessionStart` format). A change that breaks either is a new minor version below 1.0 and
@@ -23,6 +23,6 @@ pins it; this file is how to change it.
 
 Check before a PR: `uv run ruff check && uv run ruff format --check && uv run ty check && uv run pytest`.
 
-Release: bump `__version__` in `src/hq_cli/__init__.py` and `version` in `pyproject.toml`,
+Release: bump `__version__` in `src/hqctl/__init__.py` and `version` in `pyproject.toml`,
 merge, then push the tag `v<version>`. The release workflow refuses a tag that does not
 match the package version.

@@ -109,6 +109,7 @@ class Run:
     mcp_suggestions: list[dict] = field(default_factory=list)
     access: dict[str, bool] = field(default_factory=dict)
     agents: list[str] = field(default_factory=list)
+    deferred_skills: set[str] = field(default_factory=set)
     next_steps: list[str] = field(default_factory=list)
     # Each work's pull request, by work id, looked up once per command: `update` cleans up
     # merged work and then lists what is left, and both need the same answer.
@@ -761,11 +762,12 @@ def source_skills(source: str) -> list[str]:
     return res.stdout.split() if res.returncode == 0 else []
 
 
-def resolve_skills(run: Run, wanted: list[str]) -> tuple[dict[str, str], list[str]]:
+def resolve_skills(
+    sources: list[str], wanted: list[str]
+) -> tuple[dict[str, str], list[str]]:
     """Map each wanted skill to its source repo. `owner/repo@name` names one explicitly;
     a bare name comes from the first `skill_sources` repo that has it; `*` means every
     skill in the sources."""
-    sources = run.manifest.get("skill_sources", [])
     everything: dict[str, str] = {}
     if "*" in wanted:
         for source in reversed(sources):  # earlier sources win
@@ -820,25 +822,36 @@ def skills(run: Run, wanted: list[str], state: dict) -> None:
         run.record("skills", "skipped", "no agents to install into")
         return
     sources = run.manifest.get("skill_sources", [])
+    pins = [entry.split("@", 1) for entry in wanted if "@" in entry]
+    check = list(dict.fromkeys([*sources, *(src for src, _ in pins)])) if wanted else []
     with ThreadPoolExecutor(max_workers=4) as pool:
-        blocked = [
-            src for src, ok in zip(sources, pool.map(has_access, sources)) if not ok
-        ]
-    if blocked and wanted != []:
-        run.record(
-            "skills",
-            "action_needed",
-            f"no access to {', '.join(blocked)}; installed skills left as they are",
-        )
-        run.action_needed.append(
-            f"No access to skill source {', '.join(blocked)}. Ask an admin if your work needs it."
-        )
-        return
-    resolved, unknown = resolve_skills(run, wanted) if wanted != [] else ({}, [])
+        blocked = {
+            src.lower() for src, ok in zip(check, pool.map(has_access, check)) if not ok
+        }
+    readable = [src for src in sources if src.lower() not in blocked]
+    resolved, unknown = resolve_skills(readable, wanted)
     agents = [AGENTS[a] for a in run.agents]
     labels = {AGENT_LABELS[a] for a in agents}
     have = installed_skills()
     ours = {s["name"]: s["source"] for s in state.get("skills", [])}
+
+    # An unavailable source cannot tell us that an installed skill moved or went
+    # away. A blocked pin must also win over a wildcard from a readable source.
+    deferred = {name for src, name in pins if src.lower() in blocked}
+    if blocked:
+        deferred.update(
+            n for n, s in have.items() if (s.get("source") or "").lower() in blocked
+        )
+        deferred.update(n for n, src in ours.items() if src.lower() in blocked)
+        for name in deferred:
+            resolved.pop(name, None)
+        detail = f"Could not read skill sources: {', '.join(sorted(blocked))}"
+        if unknown:
+            detail += f"; unresolved: {', '.join(unknown)}"
+            unknown = []
+        run.record("skill sources", "action_needed", detail)
+        run.action_needed.append(detail)
+    run.deferred_skills = deferred
 
     # A skill installed from any skill source, or from any repo in the workspace's org, is
     # the workspace's to replace when its name moves to another source: a source repo can
@@ -900,6 +913,7 @@ def skills(run: Run, wanted: list[str], state: dict) -> None:
         n
         for n, src in ours.items()
         if n not in resolved
+        and n not in deferred
         and n in have
         and (have[n].get("source") or "").lower() == src.lower()
     ]
@@ -916,6 +930,7 @@ def skills(run: Run, wanted: list[str], state: dict) -> None:
             for n, s in sorted(resolved.items())
             if n in added or n in current
         ]
+        keep.extend(s for s in state.get("skills", []) if s["name"] in deferred)
         state["skills"] = keep
 
     verb = "would install" if run.dry_run else "installed"
@@ -945,7 +960,11 @@ def skills(run: Run, wanted: list[str], state: dict) -> None:
 
 
 def update_skills(run: Run, state: dict, why: str = "") -> None:
-    names = [s["name"] for s in state.get("skills", [])]
+    names = [
+        s["name"]
+        for s in state.get("skills", [])
+        if s["name"] not in run.deferred_skills
+    ]
     blocked = any(
         s.name == "skills" and s.status != "ok" and s.status != "changed"
         for s in run.steps

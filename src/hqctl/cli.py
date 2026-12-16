@@ -850,7 +850,7 @@ def skills(run: Run, wanted: list[str], state: dict) -> None:
             detail += f"; unresolved: {', '.join(unknown)}"
             unknown = []
         run.record("skill sources", "action_needed", detail)
-        run.action_needed.append(detail)
+        run.action_needed.append(f"{detail}. Ask an admin if your work needs them.")
     run.deferred_skills = deferred
 
     # A skill installed from any skill source, or from any repo in the workspace's org, is

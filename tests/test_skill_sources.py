@@ -55,6 +55,7 @@ def test_unknown_names_do_not_prune_blocked_skills_or_stop_updates(m, monkeypatc
     assert calls[-1] == ("update", "-g", "-y", "a", "b")
     assert saved == {"a": "o/two", "b": "o/two", "c": "O/One"}
     assert "o/one" in " ".join(run.action_needed)
+    assert "Ask an admin" in " ".join(run.action_needed)
     assert "typo" in " ".join(s.detail for s in run.steps)
 
 

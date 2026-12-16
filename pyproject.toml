@@ -1,6 +1,6 @@
 [project]
 name = "hqctl"
-version = "0.2.0"
+version = "0.2.1"
 description = "The workspace CLI behind ./hq: install a team's repos, skills, and tools, and move every change through a reviewed pull request"
 readme = "README.md"
 license = "Apache-2.0"

@@ -2,6 +2,7 @@
 never against the person's own setting or another tool's hook. Real git, a stubbed prek."""
 
 import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -53,7 +54,7 @@ def workspace(m, monkeypatch, tmp_path):
     real = m.sh
 
     def sh(*args, cwd=None, env=None):
-        if not args[0].endswith("/prek"):
+        if Path(args[0]).name != "prek":
             return real(*args, cwd=cwd, env=env)
         assert cwd is not None
         calls.append((cwd.name, *args[1:]))

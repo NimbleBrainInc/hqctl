@@ -60,6 +60,8 @@ QUIET = {
     "DISABLE_TELEMETRY": "1",
     "NODE_USE_SYSTEM_CA": "1",  # trust the OS certificates, as hq.py does
 }
+PREK = "prek"  # the git hook runner; a profile that lists it gets commit checks
+PREK_CONFIGS = ("prek.toml", ".pre-commit-config.yaml", ".pre-commit-config.yml")
 DIST_TOOLS = {
     "node": ["node", "npm", "npx"]
 }  # tools that are a distribution, not one binary
@@ -691,6 +693,92 @@ def repos(run: Run, keys: list[str], required_by: dict[str, str] | None = None) 
     else:
         status = "ok"
     run.record("repos", status, summary)
+
+
+def has_commit_checks(path: Path) -> bool:
+    return any((path / name).is_file() for name in PREK_CONFIGS)
+
+
+def pre_commit_hook(path: Path) -> str | None:
+    """What runs on `git commit` in this checkout: "prek", "other" for a hook something else
+    put there, or None. prek registers in git's config where git reads hooks from it, and
+    writes a hook file where it does not."""
+    name = "hook.prek-managed-pre-commit.command"
+    if sh("git", "config", "--get", name, cwd=path).returncode == 0:
+        return "prek"
+    hooks = sh("git", "rev-parse", "--git-path", "hooks", cwd=path).stdout.strip()
+    hook = path / hooks / "pre-commit"
+    if hook.is_file():
+        return "prek" if "prek" in hook.read_text(errors="replace") else "other"
+    # A `core.hooksPath` elsewhere is another tool's; one that names git's own folder is not.
+    common = sh("git", "rev-parse", "--git-common-dir", cwd=path).stdout.strip()
+    own = path / common / "hooks"
+    return None if (path / hooks).resolve() == own.resolve() else "other"
+
+
+def commit_checks(run: Run, plan: Plan) -> None:
+    """Turn on prek in each of the plan's repos that has a config for it, so its checks run
+    on `git commit`, once per clone: every worktree of the clone shares the hook.
+
+    Only for profiles that name `prek` in their tools. A person keeps it off with
+    `git config hq.commitChecks off`, in one repo or `--global`, and a hook another tool put
+    there is left alone. The checks are a convenience: a hook can always be skipped, so what
+    must hold is CI's to enforce."""
+    if PREK not in plan.tools:
+        return
+    present = checkouts(run)
+    paths = {
+        k: present[k]
+        for k in [*plan.repos, HQ]
+        if k in present and has_commit_checks(present[k])
+    }
+    on, off, other, changed, failed = [], [], [], [], []
+    for key, path in paths.items():
+        wanted = sh(
+            "git", "config", "--type=bool", "--get", "hq.commitChecks", cwd=path
+        )
+        hook = pre_commit_hook(path)
+        if hook == "other":
+            other.append(key)
+            continue
+        want = wanted.stdout.strip() != "false"
+        if want == (hook == PREK):
+            (on if want else off).append(key)
+            continue
+        if run.dry_run:
+            changed.append(f"would turn {'on' if want else 'off'} in {key}")
+            continue
+        if not find_bin(PREK):
+            tools(run, [PREK])  # a quick update runs no tools step of its own
+        prek = find_bin(PREK)
+        if not prek:
+            failed.append(f"{key}: prek is not installed")
+            continue
+        # Without the flag, prek refuses every commit on a branch that has no config.
+        args = ("install", "--allow-missing-config") if want else ("uninstall",)
+        res = sh(prek, *args, cwd=path)
+        if res.returncode == 0:
+            changed.append(f"turned {'on' if want else 'off'} in {key}")
+        else:
+            failed.append(f"{key}: {last_line(res)}")
+    notes = [*changed]
+    if on:
+        notes.append(f"on in {', '.join(on)}")
+    if off:
+        notes.append(f"off in {', '.join(off)}, by hq.commitChecks")
+    if other:
+        notes.append(f"left alone in {', '.join(other)}, which has another hook")
+    notes += failed
+    status = (
+        "failed"
+        if failed
+        else "skipped"
+        if run.dry_run and changed
+        else "changed"
+        if changed
+        else "ok"
+    )
+    run.record("commit checks", status, "; ".join(notes) or "no repo has any")
 
 
 def requires(run: Run) -> None:
@@ -1761,6 +1849,7 @@ def apply(run: Run, profiles: list[str], state: dict) -> None:
     if auth(run):
         repos(run, plan.repos, plan.required_by)
         requires(run)
+        commit_checks(run, plan)
         profile_fit(run, plan.profiles)
     skills(run, plan.skills, state)
     generate(run)
@@ -1804,6 +1893,7 @@ def cmd_update(run: Run, quick: bool) -> dict:
         run.quick = True
         plan = plan_for(run.manifest, state["profiles"])
         repos(run, plan.repos, plan.required_by)
+        commit_checks(run, plan)
         refresh_skills(run, state)
     else:
         apply(run, state["profiles"], state)

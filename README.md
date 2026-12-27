@@ -21,6 +21,11 @@ the CLI does is driven by the manifest, so the same release serves any organizat
   repo's shared checkout, so an agent's change always happens in a work.
 - **A session hook.** `./hq update --quick --hook` pulls the repos, refreshes skills whose
   source moved, cleans up merged work, and reports open work and reviews waiting.
+- **Commit checks.** For a profile that lists `prek` in its tools, `install` and `update` turn
+  on [prek](https://prek.j178.dev) in each of its repos that has a prek or pre-commit config,
+  once per clone. `git config hq.commitChecks off` keeps it off for one repo, or everywhere
+  with `--global`, and the next update removes it. A repo with another hook is left alone. A
+  hook can be skipped, so CI is what enforces a check.
 - **A map.** `WORKSPACE.md` lists the repos present on the machine, grouped by product and
   client, each with its guide.
 

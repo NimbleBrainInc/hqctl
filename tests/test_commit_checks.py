@@ -30,6 +30,12 @@ def _git_runs_config_hooks(path):
     return "probe" in listed.stdout
 
 
+def _executable(path):
+    path.parent.mkdir()
+    path.touch(mode=0o755)
+    return path
+
+
 @pytest.fixture
 def workspace(m, monkeypatch, tmp_path):
     """Repos `a` and `b` with a config and `plain` without; prek records what it was asked
@@ -47,7 +53,7 @@ def workspace(m, monkeypatch, tmp_path):
     real = m.sh
 
     def sh(*args, cwd=None, env=None):
-        if args[0] != "/bin/prek":
+        if not args[0].endswith("/prek"):
             return real(*args, cwd=cwd, env=env)
         assert cwd is not None
         calls.append((cwd.name, *args[1:]))
@@ -57,15 +63,17 @@ def workspace(m, monkeypatch, tmp_path):
                 cwd, "config", "--remove-section", HOOK
             )
         elif config_hooks:
-            _git(cwd, "config", f"{HOOK}.command", "prek hook-impl")
+            command = f'PREK="{args[0]}"; exec "$PREK" hook-impl'
+            _git(cwd, "config", f"{HOOK}.command", command)
             _git(cwd, "config", f"{HOOK}.event", "pre-commit")
         else:
             shim.parent.mkdir(exist_ok=True)
-            shim.write_text(SHIM)
+            shim.write_text(f'{SHIM}PREK="{args[0]}"\nexec "$PREK" hook-impl\n')
         return subprocess.CompletedProcess(args, 0, "", "")
 
     monkeypatch.setattr(m, "sh", sh)
-    monkeypatch.setattr(m, "find_bin", lambda name: f"/bin/{name}")
+    prek = _executable(tmp_path / "first bin/prek")
+    monkeypatch.setattr(m, "find_bin", lambda name: str(prek))
 
     def go(tools=("prek",), repos=tuple(REPOS), dry_run=False, synced=()):
         calls.clear()
@@ -74,7 +82,7 @@ def workspace(m, monkeypatch, tmp_path):
         m.commit_checks(run, m.Plan(["p"], list(repos), [], list(tools)))
         return run.steps[-1] if run.steps else None, list(calls)
 
-    return SimpleNamespace(run=go, root=tmp_path, config_hooks=config_hooks)
+    return SimpleNamespace(run=go, root=tmp_path, config_hooks=config_hooks, prek=prek)
 
 
 INSTALL = ("install", "--hook-type", "pre-commit", "--allow-missing-config")
@@ -201,7 +209,8 @@ def test_a_hook_whose_prek_is_gone_is_repaired(m, workspace, monkeypatch):
     """The hook fails every commit without prek, so it is not reported as on."""
     workspace.run(repos=["a"])
     have = []
-    monkeypatch.setattr(m, "find_bin", lambda name: f"/bin/{name}" if have else None)
+    prek = str(workspace.prek)
+    monkeypatch.setattr(m, "find_bin", lambda name: prek if have else None)
     monkeypatch.setattr(m, "tools", lambda run, wanted: None)
     step, _ = workspace.run(repos=["a"])
     assert step.status == "failed" and "prek is not installed" in step.detail
@@ -209,3 +218,29 @@ def test_a_hook_whose_prek_is_gone_is_repaired(m, workspace, monkeypatch):
     monkeypatch.setattr(m, "tools", lambda run, wanted: have.extend(wanted))
     step, calls = workspace.run(repos=["a"])
     assert calls == [("a", *INSTALL)] and step.status == "changed"
+
+
+@pytest.mark.parametrize("restored_by", ["this step", "an earlier step"])
+def test_every_hook_that_names_a_removed_prek_is_repaired(
+    m, workspace, monkeypatch, restored_by
+):
+    """prek can come back at another path, from this step or from a full update's tools
+    step, and each clone's hook still names the old one."""
+    workspace.run()
+    workspace.prek.unlink()
+    new = workspace.root / "second bin/prek"
+    monkeypatch.setattr(m, "find_bin", lambda name: str(new) if new.exists() else None)
+    monkeypatch.setattr(m, "tools", lambda run, wanted: _executable(new))
+    if restored_by == "an earlier step":
+        _executable(new)
+    step, calls = workspace.run()
+    assert calls == [("a", *INSTALL), ("b", *INSTALL)] and step.status == "changed"
+
+    step, calls = workspace.run()
+    assert calls == [] and (step.status, step.detail) == ("ok", "on in a, b")
+
+
+def test_a_hook_disabled_before_it_was_registered_is_left_alone(workspace):
+    _git(workspace.root / "a", "config", "--global", f"{HOOK}.enabled", "false")
+    step, calls = workspace.run()
+    assert calls == [] and "left alone in a, b" in step.detail

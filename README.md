@@ -25,8 +25,8 @@ the CLI does is driven by the manifest, so the same release serves any organizat
   on [prek](https://prek.j178.dev) in each of its repos that has a prek or pre-commit config,
   once per clone. `git config hq.commitChecks off` keeps it off for one repo, or everywhere
   with `--global`, and the next update removes it. A repo with another hook,
-  or a prek hook you registered for every repo, is left alone. A hook can be skipped, so CI is
-  what enforces a check.
+  or a prek hook you registered for every repo or disabled, is left alone. A hook can be
+  skipped, so CI is what enforces a check.
 - **A map.** `WORKSPACE.md` lists the repos present on the machine, grouped by product and
   client, each with its guide.
 
